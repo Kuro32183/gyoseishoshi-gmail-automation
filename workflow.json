@@ -1,0 +1,723 @@
+{
+  "name": "行政書士_Gmail自動化",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "simple": false,
+        "filters": {
+          "q": "label:行政書士_受信 ",
+          "readStatus": "unread"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "id": "57bc65d3-cf55-480b-85b2-1d618d7e1cb5",
+      "name": "Gmail Trigger",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "hx8dJHUVnw33hb95",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const email = $input.first().json;\nconst subject = email.subject || '件名なし';\nconst from = email.from?.value?.[0]?.address || \n             email.from?.text || '送信者不明';\nconst body = email.text || email.snippet || '本文なし';\nconst date = email.date || new Date().toISOString();\n\nconst bodyTrimmed = body\n  .replace(/---[\\s\\S]*?n8n\\.io/g, '')\n  .slice(0, 500)\n  .replace(/\\n/g, ' ')\n  .trim();\n\nconst subjectClean = subject.replace(/^(【[^】]+】\\s*)+/, '').trim();\n\nconst prompt = `あなたは行政書士事務所のメール対応アシスタントです。\n以下のメールを読んで、次の2つを出力してください。\n\n1. カテゴリ（以下から1つだけ選ぶ）:\n   - 新規相談：初めての問い合わせ、相談したい、手続きを知りたい\n   - 書類依頼：書類の作成依頼、必要書類の送付依頼、添付ファイルあり\n   - スケジュール確認：面談日程、予約、日時の確認・変更\n   - 費用確認：料金・費用・見積もりの問い合わせ\n   - 営業メール：サービス・商品の売り込み、広告、勧誘\n\n重要：「書類作成をお願いしたい」「書類を送ってほしい」は必ず「書類依頼」に分類すること。\n「相談したい」だけの場合は「新規相談」に分類すること。\n\n2. 返信下書き（丁寧な日本語で3〜5文）\n---\n件名：${subjectClean}\n送信者：${from}\n本文：${bodyTrimmed}\n---\n以下のJSON形式で出力してください：\n{\"category\": \"カテゴリ名\", \"draft\": \"返信下書き本文\"}`;\n\nconst messagesJson = JSON.stringify([\n  { role: \"user\", content: prompt }\n]);\n\nreturn [{\n  json: {\n    subject: subjectClean,\n    from,\n    body: bodyTrimmed,\n    date,\n    messagesJson\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        160,
+        0
+      ],
+      "id": "3f3eb1a4-7020-4ea3-a7df-f4cd97b49a72",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-api-key",
+              "value": "YOUR_CLAUDE_API_KEY"
+            },
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.parse($json.messagesJson) !== null ? '{\"model\":\"claude-sonnet-4-6\",\"max_tokens\":1024,\"messages\":' + $json.messagesJson + '}' : '' }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        320,
+        0
+      ],
+      "id": "35c9a0ce-3154-4a74-a00b-dbe46dfde93b",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Code in JavaScript1').item.json.category }}",
+                    "rightValue": "営業メール",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "c875d30f-ebb2-4b40-b577-2c8aa217929e"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "営業メール"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "acc2b95f-f464-4ff5-a969-ccd36dfc39d8",
+                    "leftValue": "={{ $('Code in JavaScript1').item.json.category }}",
+                    "rightValue": "新規相談",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "新規相談"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "2022bd27-c157-4439-b698-1dda49d97485",
+                    "leftValue": "={{ $('Code in JavaScript1').item.json.category }}",
+                    "rightValue": "書類依頼",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "書類依頼"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "fead7c04-6845-4980-a349-8299c814bcb4",
+                    "leftValue": "={{ $('Code in JavaScript1').item.json.category }}",
+                    "rightValue": "スケジュール確認",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "スケジュール確認"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "b685da70-4a48-4b88-be81-c52fb8fa0323",
+                    "leftValue": "={{ $('Code in JavaScript1').item.json.category }}",
+                    "rightValue": "費用確認",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "費用確認"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        800,
+        -48
+      ],
+      "id": "b542df81-145f-464e-ac15-3e7bd52dfe25",
+      "name": "Switch"
+    },
+    {
+      "parameters": {
+        "resource": "databasePage",
+        "databaseId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "380241c9-1e5e-8018-be8d-d8917c234dfb",
+          "__regex": "^([0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12})"
+        },
+        "title": "={{ $('Code in JavaScript').item.json.subject }}",
+        "simple": false,
+        "propertiesUi": {
+          "propertyValues": [
+            {
+              "key": "送信者|rich_text",
+              "textContent": "={{ $('Code in JavaScript').item.json.from }}"
+            },
+            {
+              "key": "=カテゴリ|select",
+              "selectValue": "={{ $json.category }}"
+            },
+            {
+              "key": "本文要約|rich_text",
+              "textContent": "={{ $('Code in JavaScript').item.json.body.slice(0, 200).replace(/\\n/g, ' ') }}"
+            },
+            {
+              "key": "受信日時|rich_text",
+              "textContent": "={{ $('Code in JavaScript').item.json.date }}"
+            },
+            {
+              "key": "対応ステータス|select",
+              "selectValue": "未対応"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 2.2,
+      "position": [
+        640,
+        0
+      ],
+      "id": "7e328925-a93e-41e2-b2af-70a986b77b60",
+      "name": "Create a database page",
+      "credentials": {
+        "notionApi": {
+          "id": "I1KMPz4OUKerVZq6",
+          "name": "Notion account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const response = $input.first().json;\nconst rawText = response.content[0].text;\n\n// ```json ブロックを除去\nconst cleaned = rawText.replace(/```json\\n?/g, '').replace(/```/g, '').trim();\n\nlet category = '営業メール';\nlet draft = '';\n\ntry {\n  const parsed = JSON.parse(cleaned);\n  category = parsed.category || '営業メール';\n  draft = parsed.draft || '';\n} catch(e) {\n  category = '営業メール';\n  draft = rawText;\n}\n\nreturn [{\n  json: {\n    category,\n    draft\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ],
+      "id": "c74f85f1-e80e-4566-8efd-a35d8033941e",
+      "name": "Code in JavaScript1"
+    },
+    {
+      "parameters": {
+        "operation": "addLabels",
+        "messageId": "={{ $('Gmail Trigger').item.json.id }}",
+        "labelIds": [
+          "Label_6235043275992224098"
+        ]
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1024,
+        -288
+      ],
+      "id": "97779290-0d1f-4bb8-907f-99b7f6534e97",
+      "name": "Add label to message",
+      "webhookId": "3a2f921c-c697-4a47-b90e-6c8c6cb9f807",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "hx8dJHUVnw33hb95",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "takumi32183@gmail.com",
+        "subject": "={{ '【新規相談】' + $('Code in JavaScript').item.json.subject }}",
+        "emailType": "text",
+        "message": "={{ $('Code in JavaScript').item.json.body }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1232,
+        -144
+      ],
+      "id": "2836fb89-a3c2-4a92-93f8-2d9ec6f4eea6",
+      "name": "Send a message",
+      "webhookId": "714a4007-94d6-4eae-b2bd-8e424b4db72f",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "hx8dJHUVnw33hb95",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "takumi32183@gmail.com",
+        "subject": "={{ '【費用確認】' + $('Code in JavaScript').item.json.subject }}",
+        "emailType": "text",
+        "message": "={{ $('Code in JavaScript').item.json.body }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1024,
+        304
+      ],
+      "id": "a955bfbb-4e3d-4452-871d-8d3196604287",
+      "name": "Send a message1",
+      "webhookId": "b140db39-e69c-4f2c-a795-52579a563e41",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "hx8dJHUVnw33hb95",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "subject": "={{ 'Re: ' + $('Code in JavaScript').item.json.subject }}",
+        "message": "={{ $('Code in JavaScript1').item.json.draft }}",
+        "options": {
+          "sendTo": "={{ $('Code in JavaScript').item.json.from }}"
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1424,
+        0
+      ],
+      "id": "fe74d2bd-0cf7-4cb4-a42f-f874305c7c07",
+      "name": "Create a draft",
+      "webhookId": "a788ee43-0ced-4338-b358-6024c656ccc4",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "hx8dJHUVnw33hb95",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "subject": "={{ 'Re: ' + $('Code in JavaScript').item.json.subject }}",
+        "message": "={{ $('Code in JavaScript1').item.json.draft }}",
+        "options": {
+          "sendTo": "={{ $('Code in JavaScript').item.json.from }}"
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1232,
+        144
+      ],
+      "id": "e6b856e7-b88c-482d-acbe-fdab94fd9d17",
+      "name": "Create a draft1",
+      "webhookId": "a788ee43-0ced-4338-b358-6024c656ccc4",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "hx8dJHUVnw33hb95",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "YOUR_SLACK_WEBHOOK_URL",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"text\": \"【新規相談】新しいメールが届きました\\n件名: {{ $('Code in JavaScript').item.json.subject }}\\n送信者: {{ $('Code in JavaScript').item.json.from }}\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1440,
+        -144
+      ],
+      "id": "aa9c60df-4312-496c-96a5-3f2584548644",
+      "name": "HTTP Request1"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "YOUR_SLACK_WEBHOOK_URL",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"text\": \"【書類依頼】新しいメールが届きました\\n件名: {{ $('Code in JavaScript').item.json.subject }}\\n送信者: {{ $('Code in JavaScript').item.json.from }}\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1568,
+        0
+      ],
+      "id": "e57038f3-786b-45ed-9f9a-a2c647d1b8cf",
+      "name": "HTTP Request2"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "YOUR_SLACK_WEBHOOK_URL",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"text\": \"【スケジュール確認】新しいメールが届きました\\n件名: {{ $('Code in JavaScript').item.json.subject }}\\n送信者: {{ $('Code in JavaScript').item.json.from }}\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1440,
+        144
+      ],
+      "id": "197ea818-00db-4e6d-aa17-3da2bdd0f570",
+      "name": "HTTP Request3"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "YOUR_SLACK_WEBHOOK_URL",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"text\": \"【費用確認】新しいメールが届きました\\n件名: {{ $('Code in JavaScript').item.json.subject }}\\n送信者: {{ $('Code in JavaScript').item.json.from }}\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1232,
+        304
+      ],
+      "id": "2ef33918-b1bf-4286-888b-e797c2ecbb13",
+      "name": "HTTP Request4"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "messageId": "={{ $('Gmail Trigger').item.json.id }}",
+        "simple": false,
+        "options": {
+          "downloadAttachments": true
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1072,
+        0
+      ],
+      "id": "f51bc820-5439-415b-a1d0-ea9d38dd048d",
+      "name": "Get a message",
+      "webhookId": "f90f3754-5973-431c-8f2f-58f13a1c7577",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "hx8dJHUVnw33hb95",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "inputDataFieldName": "attachment_0",
+        "name": "={{ $('Get a message').item.binary.attachment_0.fileName }}",
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "value": "1lT-Ha4DCHJYpGkMVuOrPBwJCD9WVNj0Z",
+          "mode": "list",
+          "cachedResultName": "行政書士_書類",
+          "cachedResultUrl": "https://drive.google.com/drive/folders/1lT-Ha4DCHJYpGkMVuOrPBwJCD9WVNj0Z"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1280,
+        0
+      ],
+      "id": "a03d385d-37be-441d-86e1-9b738f5e3d05",
+      "name": "Upload file",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "Ouri70QsbMxFD0rz",
+          "name": "Google Drive account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Gmail Trigger": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "Add label to message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get a message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Create a draft1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send a message1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        [
+          {
+            "node": "Create a database page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create a database page": {
+      "main": [
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add label to message": {
+      "main": [
+        []
+      ]
+    },
+    "Send a message": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create a draft": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create a draft1": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a message1": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get a message": {
+      "main": [
+        [
+          {
+            "node": "Upload file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload file": {
+      "main": [
+        [
+          {
+            "node": "Create a draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "0ee4df4f-b89d-4c29-89c7-c1c73ef0f626",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "84eac1198f60f48bc9d6e57fcd3b944b12b36ad910f71520b76196afee805a29"
+  },
+  "id": "rq9ESc4i0gNghdsV",
+  "tags": []
+}
